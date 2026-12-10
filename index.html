@@ -364,6 +364,12 @@
               3シート受取（+84錠）
             </button>
             <button class="btn-sm" id="btn-pickup-28">+28錠</button>
+            <div class="row" style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line);">
+  <span class="note">残薬を直接修正：</span>
+  <input type="number" id="manual-stock-input" min="0" style="width: 84px;" />
+  <button class="btn-sm" id="btn-set-stock">反映</button>
+  <button class="btn-sm" id="btn-sub-28">-28</button>
+</div>
           </div>
           <ul class="stat-list" id="pickup-history"></ul>
         </div>
@@ -703,13 +709,35 @@
         }
 
         // 受取履歴
-        const pList = document.getElementById("pickup-history");
-        pList.innerHTML = "";
-        [...state.pickups].reverse().forEach((p) => {
-          const li = document.createElement("li");
-          li.innerHTML = `<span>${p.date}</span><strong>+${p.added}錠</strong>`;
-          pList.appendChild(li);
-        });
+const pList = document.getElementById("pickup-history");
+pList.innerHTML = "";
+[...state.pickups].reverse().forEach((p, revIdx) => {
+  const realIdx = state.pickups.length - 1 - revIdx;
+  const li = document.createElement("li");
+  li.style.cursor = "pointer";
+  li.title = "タップで削除";
+  li.innerHTML = `<span>${p.date} <small style="color:var(--muted)">(タップで取消)</small></span><strong>+${p.added}錠</strong>`;
+  li.onclick = () => {
+    state.stock = Math.max(0, state.stock - p.added);
+    state.pickups.splice(realIdx, 1);
+    saveState(`${p.date} の受取履歴（+${p.added}錠）を取り消しました`);
+  };
+  pList.appendChild(li);
+});
+
+        document.getElementById("btn-set-stock").onclick = () => {
+  const val = parseInt(document.getElementById("manual-stock-input").value, 10);
+  if (Number.isNaN(val) || val < 0) return;
+  state.stock = val;
+  saveState(`残薬数を ${val}錠 に修正しました`);
+};
+
+document.getElementById("btn-sub-28").onclick = () => {
+  state.stock = Math.max(0, state.stock - 28);
+  saveState("残薬数を -28錠 しました");
+};
+
+        document.getElementById("manual-stock-input").value = state.stock;
 
         // 統計
         const stats = computeStats();
