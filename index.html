@@ -432,6 +432,7 @@
             </button>
             <button class="btn-sm" id="btn-export-json">JSONをコピー</button>
             <button class="btn-sm" id="btn-import-json">JSONで復元</button>
+            <button class="btn-sm" id="btn-pull-from-sheet">シートから復元</button>
           </div>
           <div class="status-msg" id="import-msg"></div>
         </div>
@@ -851,6 +852,29 @@
             "JSONの形式が正しくありません。";
         }
       };
+
+      //スプレッドシートから復元
+      document.getElementById("btn-pull-from-sheet").onclick = async () => {
+  const msgEl = document.getElementById("import-msg");
+  if (!state.gasUrl) {
+    msgEl.textContent = "先にGAS WebアプリURLを保存してください。";
+    return;
+  }
+  msgEl.textContent = "スプレッドシートから取得中...";
+  try {
+    const res = await fetch(state.gasUrl);
+    const parsed = await res.json();
+    if (parsed && parsed.logs) {
+      state = { ...state, ...parsed };
+      saveState();
+      msgEl.textContent = "スプレッドシートの最新データで復元しました。";
+    } else {
+      msgEl.textContent = "復元できるデータが見つかりませんでした。";
+    }
+  } catch (e) {
+    msgEl.textContent = "取得に失敗しました: " + e.message;
+  }
+};
 
       // GAS同期
       document.getElementById("btn-save-gas").onclick = () => {
