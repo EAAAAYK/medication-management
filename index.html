@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
     <title>服薬ログ（ドロエチフレックス用）</title>
     <style>
       :root {
@@ -287,6 +288,12 @@
         margin-top: 6px;
         min-height: 1.2em;
       }
+      .delta-plus {
+        color: var(--accent);
+      }
+      .delta-minus {
+        color: var(--danger);
+      }
     </style>
   </head>
   <body>
@@ -357,20 +364,33 @@
       <!-- タブ2：受取・統計 -->
       <section id="tab-stats" class="hidden">
         <div class="card">
-          <strong>ドロエチフレックス 受取登録</strong>
+          <strong>ドロエチフレックス 受取・残薬管理</strong>
           <div class="row">
             <input type="date" id="pickup-date" />
             <button class="btn-primary btn-sm" id="btn-pickup-84">
               3シート受取（+84錠）
             </button>
-            <div class="row" style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line);">
-  <span class="note">残薬を直接修正：</span>
-  <input type="number" id="manual-stock-input" min="0" style="width: 84px;" />
-  <button class="btn-sm" id="btn-set-stock">反映</button>
             <button class="btn-sm" id="btn-pickup-28">+28</button>
-  <button class="btn-sm" id="btn-sub-28">-28</button>
-</div>
+            <button class="btn-sm" id="btn-sub-28">-28</button>
           </div>
+          <div
+            class="row"
+            style="
+              margin-top: 12px;
+              padding-top: 10px;
+              border-top: 1px dashed var(--line);
+            "
+          >
+            <span class="note">残薬を直接修正：</span>
+            <input
+              type="number"
+              id="manual-stock-input"
+              min="0"
+              style="width: 84px"
+            />
+            <button class="btn-sm" id="btn-set-stock">反映</button>
+          </div>
+          <div class="status-msg" id="stats-msg"></div>
           <ul class="stat-list" id="pickup-history"></ul>
         </div>
 
@@ -438,7 +458,9 @@
             </button>
             <button class="btn-sm" id="btn-export-json">JSONをコピー</button>
             <button class="btn-sm" id="btn-import-json">JSONで復元</button>
-            <button class="btn-sm" id="btn-pull-from-sheet">シートから復元</button>
+            <button class="btn-sm" id="btn-pull-from-sheet">
+              シートから復元
+            </button>
           </div>
           <div class="status-msg" id="import-msg"></div>
         </div>
@@ -479,15 +501,30 @@
       function loadState() {
         const raw = localStorage.getItem(STORAGE_KEY);
         const def = {
-          logs: {}, // { "2026-12-10": { status: "taken" | "rest", bleed: boolean } }
+          logs: {},
           stock: 0,
           nextVisitDate: "",
-          pickups: [], // [{ date, added }]
+          pickups: [],
+          stockLogs: [], // [{ date, diff, stockAfter, note }]
           gasUrl: "",
         };
         if (!raw) return def;
         try {
-          return { ...def, ...JSON.parse(raw) };
+          const parsed = { ...def, ...JSON.parse(raw) };
+          // 既存の pickups だけあって stockLogs が空なら引き継ぐ
+          if (
+            (!Array.isArray(parsed.stockLogs) || parsed.stockLogs.length === 0) &&
+            Array.isArray(parsed.pickups) &&
+            parsed.pickups.length > 0
+          ) {
+            parsed.stockLogs = parsed.pickups.map((p) => ({
+              date: p.date,
+              diff: Number(p.added) || 0,
+              stockAfter: null,
+              note: "受取登録",
+            }));
+          }
+          return parsed;
         } catch {
           return def;
         }
@@ -495,19 +532,36 @@
 
       let state = loadState();
 
-      function saveState(msg = "") {
+      function saveState(msg = "", targetMsgId = "action-msg") {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         renderAll();
         if (msg) {
-          const el = document.getElementById("action-msg");
-          el.textContent = msg;
+          const el = document.getElementById(targetMsgId);
+          if (el) el.textContent = msg;
         }
+      }
+
+      // 残薬変更＋ログ追記の共通関数
+      function applyStockChange(diff, note, dateStr = todayISO(), recordLog = true) {
+        if (!diff) return 0;
+        const prev = state.stock;
+        state.stock = Math.max(0, state.stock + diff);
+        const actualDiff = state.stock - prev;
+        if (recordLog && actualDiff !== 0) {
+          if (!Array.isArray(state.stockLogs)) state.stockLogs = [];
+          state.stockLogs.push({
+            date: dateStr,
+            diff: actualDiff,
+            stockAfter: state.stock,
+            note,
+          });
+        }
+        return actualDiff;
       }
 
       function getCurrentStreak(refDate = todayISO()) {
         let streak = 0;
         let cur = refDate;
-        // 今日まだ記録がなければ昨日から数える表示も考慮
         if (!state.logs[cur] || state.logs[cur].status !== "taken") {
           const prev = addDaysISO(cur, -1);
           if (state.logs[prev] && state.logs[prev].status === "taken") {
@@ -561,7 +615,6 @@
         const daysAhead = diffDaysISO(t, targetISO);
         if (daysAhead <= 0) return state.stock;
 
-        // 直近の休薬パターンがあればざっくり考慮（なければ服薬想定）
         const restStreak = getCurrentRestStreak(t);
         let remainingRest =
           restStreak > 0 && restStreak < 4 ? 4 - restStreak : 0;
@@ -698,44 +751,55 @@
                   ? "rest"
                   : null;
             const prevBleed = !!(state.logs[d] && state.logs[d].bleed);
+
+            // 今日（t）を切り替えたときだけ残薬数を連動させる
+            let stockNote = "";
+            if (d === t) {
+              if (curStatus !== "taken" && nextStatus === "taken") {
+                applyStockChange(-1, "今日の服薬", t, false);
+                stockNote = "（残薬 -1）";
+              } else if (curStatus === "taken" && nextStatus !== "taken") {
+                applyStockChange(1, "今日の服薬取消", t, false);
+                stockNote = "（残薬 +1）";
+              }
+            }
+
             if (nextStatus === null && !prevBleed) {
               delete state.logs[d];
             } else {
               state.logs[d] = { status: nextStatus, bleed: prevBleed };
             }
-            saveState(`${d} を更新しました`);
+            saveState(`${d} を更新しました${stockNote}`);
           };
           cal.appendChild(cell);
         }
 
-        // 受取履歴
-const pList = document.getElementById("pickup-history");
-pList.innerHTML = "";
-[...state.pickups].reverse().forEach((p, revIdx) => {
-  const realIdx = state.pickups.length - 1 - revIdx;
-  const li = document.createElement("li");
-  li.style.cursor = "pointer";
-  li.title = "タップで削除";
-  li.innerHTML = `<span>${p.date} <small style="color:var(--muted)">(タップで取消)</small></span><strong>+${p.added}錠</strong>`;
-  li.onclick = () => {
-    state.stock = Math.max(0, state.stock - p.added);
-    state.pickups.splice(realIdx, 1);
-    saveState(`${p.date} の受取履歴（+${p.added}錠）を取り消しました`);
-  };
-  pList.appendChild(li);
-});
-
-        document.getElementById("btn-set-stock").onclick = () => {
-  const val = parseInt(document.getElementById("manual-stock-input").value, 10);
-  if (Number.isNaN(val) || val < 0) return;
-  state.stock = val;
-  saveState(`残薬数を ${val}錠 に修正しました`);
-};
-
-document.getElementById("btn-sub-28").onclick = () => {
-  state.stock = Math.max(0, state.stock - 28);
-  saveState("残薬数を -28錠 しました");
-};
+        // 残薬増減履歴（+も-も表示＆タップで取消）
+        const pList = document.getElementById("pickup-history");
+        pList.innerHTML = "";
+        const logs = Array.isArray(state.stockLogs) ? state.stockLogs : [];
+        [...logs].reverse().forEach((entry, revIdx) => {
+          const realIdx = logs.length - 1 - revIdx;
+          const li = document.createElement("li");
+          li.style.cursor = "pointer";
+          li.title = "タップで取消";
+          const sign = entry.diff > 0 ? "+" : "";
+          const cls = entry.diff > 0 ? "delta-plus" : "delta-minus";
+          const afterTxt =
+            entry.stockAfter !== null && entry.stockAfter !== undefined
+              ? ` → 残${entry.stockAfter}錠`
+              : "";
+          li.innerHTML = `<span>${entry.date} ${entry.note ? `(${entry.note})` : ""} <small style="color:var(--muted)">タップで取消</small></span><strong class="${cls}">${sign}${entry.diff}錠${afterTxt}</strong>`;
+          li.onclick = () => {
+            state.stock = Math.max(0, state.stock - entry.diff);
+            state.stockLogs.splice(realIdx, 1);
+            saveState(
+              `${entry.date} の記録（${sign}${entry.diff}錠）を取り消しました`,
+              "stats-msg",
+            );
+          };
+          pList.appendChild(li);
+        });
 
         document.getElementById("manual-stock-input").value = state.stock;
 
@@ -758,12 +822,12 @@ document.getElementById("btn-sub-28").onclick = () => {
         }
       }
 
-      // アクション
+      // 今日の記録ボタン群
       document.getElementById("btn-take").onclick = () => {
         const t = todayISO();
         const prev = state.logs[t] || { status: null, bleed: false };
         if (prev.status !== "taken") {
-          state.stock = Math.max(0, state.stock - 1);
+          applyStockChange(-1, "今日の服薬", t, false);
         }
         state.logs[t] = { status: "taken", bleed: prev.bleed };
         saveState("今日の服薬を記録しました（残薬 -1）");
@@ -781,26 +845,30 @@ document.getElementById("btn-sub-28").onclick = () => {
       document.getElementById("btn-rest").onclick = () => {
         const t = todayISO();
         const prev = state.logs[t] || { status: null, bleed: false };
-        if (prev.status === "taken") {
-          state.stock += 1;
-        }
         const next = prev.status === "rest" ? null : "rest";
+        let note = "";
+        if (prev.status === "taken") {
+          applyStockChange(1, "休薬切替で戻し", t, false);
+          note = "（残薬 +1）";
+        }
         state.logs[t] = { status: next, bleed: prev.bleed };
         saveState(
-          next === "rest"
+          (next === "rest"
             ? "今日を休薬日に設定しました"
-            : "休薬設定を解除しました",
+            : "休薬設定を解除しました") + note,
         );
       };
 
       document.getElementById("btn-undo").onclick = () => {
         const t = todayISO();
         const prev = state.logs[t];
+        let note = "";
         if (prev && prev.status === "taken") {
-          state.stock += 1;
+          applyStockChange(1, "今日の記録リセット", t, false);
+          note = "（残薬 +1）";
         }
         delete state.logs[t];
-        saveState("今日の記録をリセットしました");
+        saveState("今日の記録をリセットしました" + note);
       };
 
       document.getElementById("btn-save-visit").onclick = () => {
@@ -808,15 +876,38 @@ document.getElementById("btn-sub-28").onclick = () => {
         saveState("次回倉中予定日を保存しました");
       };
 
-      function addPickup(錠数) {
+      // 受取・残薬増減ボタン群
+      function adjustStockWithLog(delta, note) {
         const d = document.getElementById("pickup-date").value || todayISO();
-        state.stock += 錠数;
-        state.pickups.push({ date: d, added: 錠数 });
-        saveState(`${d} に +${錠数}錠 を追加しました`);
+        const actual = applyStockChange(delta, note, d, true);
+        if (actual === 0) {
+          saveState("残薬数が0のため変更はありません", "stats-msg");
+          return;
+        }
+        const sign = actual > 0 ? "+" : "";
+        saveState(`${d} に ${sign}${actual}錠（${note}）を記録しました`, "stats-msg");
       }
 
-      document.getElementById("btn-pickup-84").onclick = () => addPickup(84);
-      document.getElementById("btn-pickup-28").onclick = () => addPickup(28);
+      document.getElementById("btn-pickup-84").onclick = () =>
+        adjustStockWithLog(84, "3シート受取");
+      document.getElementById("btn-pickup-28").onclick = () =>
+        adjustStockWithLog(28, "+28調整");
+      document.getElementById("btn-sub-28").onclick = () =>
+        adjustStockWithLog(-28, "-28調整");
+
+      document.getElementById("btn-set-stock").onclick = () => {
+        const val = parseInt(
+          document.getElementById("manual-stock-input").value,
+          10,
+        );
+        if (Number.isNaN(val) || val < 0) return;
+        const diff = val - state.stock;
+        if (diff === 0) {
+          saveState("残薬数は変わっていません", "stats-msg");
+          return;
+        }
+        adjustStockWithLog(diff, "直接修正");
+      };
 
       // タブ切替
       document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -881,28 +972,28 @@ document.getElementById("btn-sub-28").onclick = () => {
         }
       };
 
-      //スプレッドシートから復元
+      // スプレッドシートから復元
       document.getElementById("btn-pull-from-sheet").onclick = async () => {
-  const msgEl = document.getElementById("import-msg");
-  if (!state.gasUrl) {
-    msgEl.textContent = "先にGAS WebアプリURLを保存してください。";
-    return;
-  }
-  msgEl.textContent = "スプレッドシートから取得中...";
-  try {
-    const res = await fetch(state.gasUrl);
-    const parsed = await res.json();
-    if (parsed && parsed.logs) {
-      state = { ...state, ...parsed };
-      saveState();
-      msgEl.textContent = "スプレッドシートの最新データで復元しました。";
-    } else {
-      msgEl.textContent = "復元できるデータが見つかりませんでした。";
-    }
-  } catch (e) {
-    msgEl.textContent = "取得に失敗しました: " + e.message;
-  }
-};
+        const msgEl = document.getElementById("import-msg");
+        if (!state.gasUrl) {
+          msgEl.textContent = "先にGAS WebアプリURLを保存してください。";
+          return;
+        }
+        msgEl.textContent = "スプレッドシートから取得中...";
+        try {
+          const res = await fetch(state.gasUrl);
+          const parsed = await res.json();
+          if (parsed && parsed.logs) {
+            state = { ...state, ...parsed };
+            saveState();
+            msgEl.textContent = "スプレッドシートの最新データで復元しました。";
+          } else {
+            msgEl.textContent = "復元できるデータが見つかりませんでした。";
+          }
+        } catch (e) {
+          msgEl.textContent = "取得に失敗しました: " + e.message;
+        }
+      };
 
       // GAS同期
       document.getElementById("btn-save-gas").onclick = () => {
