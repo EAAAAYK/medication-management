@@ -1,0 +1,890 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>服薬ログ（ドロエチフレックス用）</title>
+    <style>
+      :root {
+        --bg: #f6f7f9;
+        --card: #ffffff;
+        --text: #1f242d;
+        --muted: #667085;
+        --line: #e4e7ec;
+        --accent: #2563eb;
+        --accent-soft: #eff6ff;
+        --warn: #d97706;
+        --danger: #dc2626;
+        --bleed: #e11d48;
+        --bleed-soft: #fff1f2;
+        --rest: #0d9488;
+        --rest-soft: #f0fdfa;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Hiragino Sans", "Noto Sans JP", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+        padding-bottom: 84px;
+      }
+
+      .container {
+        max-width: 540px;
+        margin: 0 auto;
+        padding: 14px;
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 16px;
+        margin-bottom: 12px;
+        box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+      }
+
+      .top-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 10px;
+      }
+
+      .date-label {
+        font-weight: 700;
+        font-size: 1.05rem;
+      }
+
+      .badge {
+        display: inline-block;
+        font-size: 0.75rem;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .badge.warn {
+        background: #fef3c7;
+        color: #b45309;
+      }
+      .badge.bleed {
+        background: var(--bleed-soft);
+        color: var(--bleed);
+      }
+      .badge.rest {
+        background: var(--rest-soft);
+        color: var(--rest);
+      }
+
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+        margin-top: 8px;
+      }
+
+      .kpi {
+        background: #f9fafb;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+
+      .kpi-title {
+        font-size: 0.75rem;
+        color: var(--muted);
+      }
+
+      .kpi-val {
+        font-size: 1.25rem;
+        font-weight: 800;
+        margin-top: 2px;
+      }
+
+      .kpi-sub {
+        font-size: 0.75rem;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+
+      .low-stock {
+        color: var(--danger);
+      }
+      .mid-stock {
+        color: var(--warn);
+      }
+
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 10px;
+      }
+
+      button {
+        font-family: inherit;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 13px 12px;
+        font-size: 0.95rem;
+        font-weight: 700;
+        cursor: pointer;
+        background: #fff;
+        color: var(--text);
+        transition:
+          transform 0.05s ease,
+          background 0.15s ease;
+      }
+
+      button:active {
+        transform: scale(0.98);
+      }
+
+      .btn-primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+
+      .btn-bleed {
+        background: var(--bleed-soft);
+        border-color: #fecdd3;
+        color: var(--bleed);
+      }
+
+      .btn-rest {
+        background: var(--rest-soft);
+        border-color: #99f6e4;
+        color: var(--rest);
+      }
+
+      .btn-sm {
+        padding: 7px 10px;
+        font-size: 0.8rem;
+        border-radius: 8px;
+      }
+
+      .mini-cal {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 6px;
+        margin-top: 10px;
+      }
+
+      .day-cell {
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        padding: 6px 4px;
+        text-align: center;
+        font-size: 0.75rem;
+        background: #fff;
+        cursor: pointer;
+      }
+
+      .day-cell.taken {
+        border-color: #93c5fd;
+        background: #eff6ff;
+      }
+      .day-cell.rest {
+        border-color: #5eead4;
+        background: #f0fdfa;
+      }
+      .day-cell.bleed {
+        box-shadow: inset 0 -3px 0 var(--bleed);
+      }
+      .day-cell.today {
+        outline: 2px solid var(--text);
+      }
+
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-top: 8px;
+      }
+
+      input[type="date"],
+      input[type="number"],
+      input[type="text"],
+      textarea {
+        font-family: inherit;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        padding: 8px 10px;
+        font-size: 0.9rem;
+        background: #fff;
+        color: var(--text);
+      }
+
+      textarea {
+        width: 100%;
+        min-height: 90px;
+        font-size: 0.8rem;
+      }
+
+      .stat-list {
+        list-style: none;
+        padding: 0;
+        margin: 8px 0 0;
+      }
+
+      .stat-list li {
+        display: flex;
+        justify-content: space-between;
+        padding: 8px 0;
+        border-bottom: 1px dashed var(--line);
+        font-size: 0.9rem;
+      }
+
+      .tab-bar {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: #fff;
+        border-top: 1px solid var(--line);
+        display: flex;
+        justify-content: space-around;
+        padding: 8px 6px;
+        z-index: 10;
+      }
+
+      .tab-btn {
+        border: none;
+        background: transparent;
+        font-size: 0.8rem;
+        padding: 6px 12px;
+        color: var(--muted);
+      }
+
+      .tab-btn.active {
+        color: var(--accent);
+        background: var(--accent-soft);
+        border-radius: 10px;
+      }
+
+      .hidden {
+        display: none;
+      }
+      .note {
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+      .status-msg {
+        font-size: 0.82rem;
+        color: var(--accent);
+        margin-top: 6px;
+        min-height: 1.2em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <!-- タブ1：今日の記録＆問診 -->
+      <section id="tab-today">
+        <div class="card">
+          <div class="top-bar">
+            <span class="date-label" id="today-str"></span>
+            <span class="badge" id="cycle-badge"></span>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi">
+              <div class="kpi-title">現在の連続服薬</div>
+              <div class="kpi-val" id="streak-val">0日</div>
+              <div class="kpi-sub" id="streak-sub">-</div>
+            </div>
+
+            <div class="kpi">
+              <div class="kpi-title">前回の出血</div>
+              <div class="kpi-val" id="bleed-val">-</div>
+              <div class="kpi-sub" id="bleed-sub">開始日・期間</div>
+            </div>
+
+            <div class="kpi">
+              <div class="kpi-title">現在の残薬数</div>
+              <div class="kpi-val" id="stock-val">0錠</div>
+              <div class="kpi-sub" id="stock-sub">1シート=28錠</div>
+            </div>
+
+            <div class="kpi">
+              <div class="kpi-title">次回倉中日の予測残薬</div>
+              <div class="kpi-val" id="forecast-val">-</div>
+              <div class="kpi-sub" id="forecast-sub">予定日未設定</div>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button class="btn-primary" id="btn-take">今日飲んだ（-1）</button>
+            <button class="btn-bleed" id="btn-bleed">出血あり/なし切替</button>
+            <button class="btn-rest" id="btn-rest">休薬モード切替</button>
+            <button id="btn-undo">今日の記録を戻す</button>
+          </div>
+          <div class="status-msg" id="action-msg"></div>
+        </div>
+
+        <div class="card">
+          <div class="top-bar">
+            <strong>直近21日（タップで個別修正）</strong>
+            <span class="note">青:服薬 / 緑:休薬 / 赤線:出血</span>
+          </div>
+          <div class="mini-cal" id="mini-cal"></div>
+        </div>
+
+        <div class="card">
+          <strong>次回倉中（精神科）予定日</strong>
+          <div class="row">
+            <input type="date" id="next-visit-input" />
+            <button class="btn-sm" id="btn-save-visit">予定を保存</button>
+          </div>
+          <p class="note">
+            ※現在残薬から、予定日前日までの服薬見込みを引いて計算します（休薬中・休薬予定日は減算しません）。
+          </p>
+        </div>
+      </section>
+
+      <!-- タブ2：受取・統計 -->
+      <section id="tab-stats" class="hidden">
+        <div class="card">
+          <strong>ドロエチフレックス 受取登録</strong>
+          <div class="row">
+            <input type="date" id="pickup-date" />
+            <button class="btn-primary btn-sm" id="btn-pickup-84">
+              3シート受取（+84錠）
+            </button>
+            <button class="btn-sm" id="btn-pickup-28">+28錠</button>
+          </div>
+          <ul class="stat-list" id="pickup-history"></ul>
+        </div>
+
+        <div class="card">
+          <strong>趣味の統計（全期間）</strong>
+          <ul class="stat-list">
+            <li>
+              <span>最大連続服薬日数</span
+              ><strong id="stat-max-streak">-</strong>
+            </li>
+            <li>
+              <span>平均連続服薬日数（完了/直近サイクル）</span
+              ><strong id="stat-avg-streak">-</strong>
+            </li>
+            <li>
+              <span>出血発生タイミングの平均（サイクル何日目）</span
+              ><strong id="stat-avg-bleed-day">-</strong>
+            </li>
+            <li>
+              <span>累計服薬日数</span><strong id="stat-total-taken">-</strong>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- タブ3：データ入出力・GAS同期 -->
+      <section id="tab-sync" class="hidden">
+        <div class="card">
+          <strong>スプレッドシート同期（任意タイミング）</strong>
+          <p class="note">
+            起動時には通信しません。ボタンを押したときだけGASへ送信します。
+          </p>
+          <div class="row">
+            <input
+              type="text"
+              id="gas-url-input"
+              placeholder="GAS WebアプリURLを貼り付け"
+              style="flex: 1"
+            />
+            <button class="btn-sm" id="btn-save-gas">URL保存</button>
+          </div>
+          <div class="row">
+            <button class="btn-primary btn-sm" id="btn-sync-now">
+              今すぐスプレッドシートへ同期
+            </button>
+          </div>
+          <div class="status-msg" id="sync-msg"></div>
+        </div>
+
+        <div class="card">
+          <strong>過去データ一括投入（JSON / ブロックCSV）</strong>
+          <p class="note">
+            形式例（1行ずつ）：<br />
+            <code>2023-10-01,2023-11-25,taken,false</code><br />
+            <code>2023-11-26,2023-11-29,rest,true</code><br />
+            ※開始日,終了日,状態(taken/rest),出血(true/false)
+          </p>
+          <textarea
+            id="bulk-input"
+            placeholder="ここに区間データを貼り付け、またはJSONを貼り付け"
+          ></textarea>
+          <div class="row">
+            <button class="btn-primary btn-sm" id="btn-import-blocks">
+              区間データを一括反映
+            </button>
+            <button class="btn-sm" id="btn-export-json">JSONをコピー</button>
+            <button class="btn-sm" id="btn-import-json">JSONで復元</button>
+          </div>
+          <div class="status-msg" id="import-msg"></div>
+        </div>
+      </section>
+    </div>
+
+    <nav class="tab-bar">
+      <button class="tab-btn active" data-tab="today">記録・問診</button>
+      <button class="tab-btn" data-tab="stats">受取・統計</button>
+      <button class="tab-btn" data-tab="sync">同期・データ</button>
+    </nav>
+
+    <script>
+      const STORAGE_KEY = "drospirenone_log_v1";
+
+      function todayISO() {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
+      }
+
+      function addDaysISO(iso, diff) {
+        const [y, m, d] = iso.split("-").map(Number);
+        const dt = new Date(y, m - 1, d + diff);
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+      }
+
+      function diffDaysISO(a, b) {
+        const [ay, am, ad] = a.split("-").map(Number);
+        const [by, bm, bd] = b.split("-").map(Number);
+        const da = Date.UTC(ay, am - 1, ad);
+        const db = Date.UTC(by, bm - 1, bd);
+        return Math.round((db - da) / 86400000);
+      }
+
+      function loadState() {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const def = {
+          logs: {}, // { "2026-12-10": { status: "taken" | "rest", bleed: boolean } }
+          stock: 0,
+          nextVisitDate: "",
+          pickups: [], // [{ date, added }]
+          gasUrl: "",
+        };
+        if (!raw) return def;
+        try {
+          return { ...def, ...JSON.parse(raw) };
+        } catch {
+          return def;
+        }
+      }
+
+      let state = loadState();
+
+      function saveState(msg = "") {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        renderAll();
+        if (msg) {
+          const el = document.getElementById("action-msg");
+          el.textContent = msg;
+        }
+      }
+
+      function getCurrentStreak(refDate = todayISO()) {
+        let streak = 0;
+        let cur = refDate;
+        // 今日まだ記録がなければ昨日から数える表示も考慮
+        if (!state.logs[cur] || state.logs[cur].status !== "taken") {
+          const prev = addDaysISO(cur, -1);
+          if (state.logs[prev] && state.logs[prev].status === "taken") {
+            cur = prev;
+          } else {
+            return 0;
+          }
+        }
+        while (state.logs[cur] && state.logs[cur].status === "taken") {
+          streak++;
+          cur = addDaysISO(cur, -1);
+        }
+        return streak;
+      }
+
+      function getCurrentRestStreak(refDate = todayISO()) {
+        let rest = 0;
+        let cur = refDate;
+        while (state.logs[cur] && state.logs[cur].status === "rest") {
+          rest++;
+          cur = addDaysISO(cur, -1);
+        }
+        return rest;
+      }
+
+      function getLastBleedEpisode() {
+        const dates = Object.keys(state.logs).sort();
+        let episodes = [];
+        let current = null;
+
+        for (const d of dates) {
+          if (state.logs[d].bleed) {
+            if (!current) {
+              current = { start: d, end: d, days: 1 };
+            } else if (diffDaysISO(current.end, d) === 1) {
+              current.end = d;
+              current.days++;
+            } else {
+              episodes.push(current);
+              current = { start: d, end: d, days: 1 };
+            }
+          }
+        }
+        if (current) episodes.push(current);
+        return episodes.length ? episodes[episodes.length - 1] : null;
+      }
+
+      function forecastStockOnDate(targetISO) {
+        if (!targetISO) return null;
+        const t = todayISO();
+        const daysAhead = diffDaysISO(t, targetISO);
+        if (daysAhead <= 0) return state.stock;
+
+        // 直近の休薬パターンがあればざっくり考慮（なければ服薬想定）
+        const restStreak = getCurrentRestStreak(t);
+        let remainingRest =
+          restStreak > 0 && restStreak < 4 ? 4 - restStreak : 0;
+        let expectedTakes = 0;
+
+        for (let i = 1; i < daysAhead; i++) {
+          if (remainingRest > 0) {
+            remainingRest--;
+            continue;
+          }
+          expectedTakes++;
+        }
+        return state.stock - expectedTakes;
+      }
+
+      function computeStats() {
+        const dates = Object.keys(state.logs).sort();
+        let streaks = [];
+        let curStreak = 0;
+        let cycleDay = 0;
+        let bleedCycleDays = [];
+        let totalTaken = 0;
+
+        for (let i = 0; i < dates.length; i++) {
+          const d = dates[i];
+          const item = state.logs[d];
+          if (item.status === "taken") {
+            curStreak++;
+            cycleDay++;
+            totalTaken++;
+            if (item.bleed) bleedCycleDays.push(cycleDay);
+          } else if (item.status === "rest") {
+            if (curStreak > 0) streaks.push(curStreak);
+            curStreak = 0;
+            cycleDay = 0;
+          }
+        }
+        if (curStreak > 0) streaks.push(curStreak);
+
+        const maxStreak = streaks.length ? Math.max(...streaks) : 0;
+        const avgStreak = streaks.length
+          ? (streaks.reduce((a, b) => a + b, 0) / streaks.length).toFixed(1)
+          : "0.0";
+        const avgBleedDay = bleedCycleDays.length
+          ? (
+              bleedCycleDays.reduce((a, b) => a + b, 0) / bleedCycleDays.length
+            ).toFixed(1)
+          : "-";
+
+        return { maxStreak, avgStreak, avgBleedDay, totalTaken };
+      }
+
+      function renderAll() {
+        const t = todayISO();
+        document.getElementById("today-str").textContent = t;
+
+        const todayLog = state.logs[t] || { status: null, bleed: false };
+        const streak = getCurrentStreak(t);
+        const restStreak = getCurrentRestStreak(t);
+        const badge = document.getElementById("cycle-badge");
+
+        if (restStreak > 0) {
+          badge.textContent = `休薬中 ${restStreak}/4日目`;
+          badge.className = "badge rest";
+        } else if (streak >= 24) {
+          badge.textContent = `連続${streak}日目（休薬目安圏内）`;
+          badge.className = "badge warn";
+        } else {
+          badge.textContent = `連続${streak}日目`;
+          badge.className = "badge";
+        }
+
+        document.getElementById("streak-val").textContent = `${streak}日`;
+        document.getElementById("streak-sub").textContent =
+          todayLog.status === "taken" ? "今日分：記録済み" : "今日分：未記録";
+
+        const lastBleed = getLastBleedEpisode();
+        if (lastBleed) {
+          const ago = diffDaysISO(lastBleed.start, t);
+          document.getElementById("bleed-val").textContent =
+            `${lastBleed.days}日間`;
+          document.getElementById("bleed-sub").textContent =
+            `開始 ${lastBleed.start}（${ago}日前）`;
+        } else {
+          document.getElementById("bleed-val").textContent = "-";
+          document.getElementById("bleed-sub").textContent = "出血データなし";
+        }
+
+        const stockEl = document.getElementById("stock-val");
+        stockEl.textContent = `${state.stock}錠`;
+        stockEl.className =
+          "kpi-val " +
+          (state.stock < 28
+            ? "low-stock"
+            : state.stock < 42
+              ? "mid-stock"
+              : "");
+        document.getElementById("stock-sub").textContent =
+          `約 ${(state.stock / 28).toFixed(1)} シート分`;
+
+        const fcEl = document.getElementById("forecast-val");
+        const fcSub = document.getElementById("forecast-sub");
+        if (state.nextVisitDate) {
+          const fc = forecastStockOnDate(state.nextVisitDate);
+          fcEl.textContent = `${fc}錠`;
+          fcEl.className =
+            "kpi-val " + (fc < 28 ? "low-stock" : fc < 42 ? "mid-stock" : "");
+          fcSub.textContent = `${state.nextVisitDate} 時点見込み`;
+        } else {
+          fcEl.textContent = "-";
+          fcEl.className = "kpi-val";
+          fcSub.textContent = "予定日未設定";
+        }
+
+        // ミニカレンダー（直近21日）
+        const cal = document.getElementById("mini-cal");
+        cal.innerHTML = "";
+        for (let i = -20; i <= 0; i++) {
+          const d = addDaysISO(t, i);
+          const item = state.logs[d] || {};
+          const cell = document.createElement("div");
+          cell.className = "day-cell";
+          if (item.status === "taken") cell.classList.add("taken");
+          if (item.status === "rest") cell.classList.add("rest");
+          if (item.bleed) cell.classList.add("bleed");
+          if (d === t) cell.classList.add("today");
+          cell.innerHTML = `<div>${d.slice(5)}</div><div>${item.status === "taken" ? "飲" : item.status === "rest" ? "休" : "・"}</div>`;
+          cell.onclick = () => {
+            const curStatus = (state.logs[d] && state.logs[d].status) || null;
+            const nextStatus =
+              curStatus === null
+                ? "taken"
+                : curStatus === "taken"
+                  ? "rest"
+                  : null;
+            const prevBleed = !!(state.logs[d] && state.logs[d].bleed);
+            if (nextStatus === null && !prevBleed) {
+              delete state.logs[d];
+            } else {
+              state.logs[d] = { status: nextStatus, bleed: prevBleed };
+            }
+            saveState(`${d} を更新しました`);
+          };
+          cal.appendChild(cell);
+        }
+
+        // 受取履歴
+        const pList = document.getElementById("pickup-history");
+        pList.innerHTML = "";
+        [...state.pickups].reverse().forEach((p) => {
+          const li = document.createElement("li");
+          li.innerHTML = `<span>${p.date}</span><strong>+${p.added}錠</strong>`;
+          pList.appendChild(li);
+        });
+
+        // 統計
+        const stats = computeStats();
+        document.getElementById("stat-max-streak").textContent =
+          `${stats.maxStreak}日`;
+        document.getElementById("stat-avg-streak").textContent =
+          `${stats.avgStreak}日`;
+        document.getElementById("stat-avg-bleed-day").textContent =
+          stats.avgBleedDay === "-" ? "-" : `${stats.avgBleedDay}日目`;
+        document.getElementById("stat-total-taken").textContent =
+          `${stats.totalTaken}日`;
+
+        document.getElementById("next-visit-input").value =
+          state.nextVisitDate || "";
+        document.getElementById("gas-url-input").value = state.gasUrl || "";
+        if (!document.getElementById("pickup-date").value) {
+          document.getElementById("pickup-date").value = t;
+        }
+      }
+
+      // アクション
+      document.getElementById("btn-take").onclick = () => {
+        const t = todayISO();
+        const prev = state.logs[t] || { status: null, bleed: false };
+        if (prev.status !== "taken") {
+          state.stock = Math.max(0, state.stock - 1);
+        }
+        state.logs[t] = { status: "taken", bleed: prev.bleed };
+        saveState("今日の服薬を記録しました（残薬 -1）");
+      };
+
+      document.getElementById("btn-bleed").onclick = () => {
+        const t = todayISO();
+        const prev = state.logs[t] || { status: null, bleed: false };
+        state.logs[t] = { status: prev.status, bleed: !prev.bleed };
+        saveState(
+          `今日の出血フラグを ${!prev.bleed ? "ON" : "OFF"} にしました`,
+        );
+      };
+
+      document.getElementById("btn-rest").onclick = () => {
+        const t = todayISO();
+        const prev = state.logs[t] || { status: null, bleed: false };
+        if (prev.status === "taken") {
+          state.stock += 1;
+        }
+        const next = prev.status === "rest" ? null : "rest";
+        state.logs[t] = { status: next, bleed: prev.bleed };
+        saveState(
+          next === "rest"
+            ? "今日を休薬日に設定しました"
+            : "休薬設定を解除しました",
+        );
+      };
+
+      document.getElementById("btn-undo").onclick = () => {
+        const t = todayISO();
+        const prev = state.logs[t];
+        if (prev && prev.status === "taken") {
+          state.stock += 1;
+        }
+        delete state.logs[t];
+        saveState("今日の記録をリセットしました");
+      };
+
+      document.getElementById("btn-save-visit").onclick = () => {
+        state.nextVisitDate = document.getElementById("next-visit-input").value;
+        saveState("次回倉中予定日を保存しました");
+      };
+
+      function addPickup(錠数) {
+        const d = document.getElementById("pickup-date").value || todayISO();
+        state.stock += 錠数;
+        state.pickups.push({ date: d, added: 錠数 });
+        saveState(`${d} に +${錠数}錠 を追加しました`);
+      }
+
+      document.getElementById("btn-pickup-84").onclick = () => addPickup(84);
+      document.getElementById("btn-pickup-28").onclick = () => addPickup(28);
+
+      // タブ切替
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.onclick = () => {
+          document
+            .querySelectorAll(".tab-btn")
+            .forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          const target = btn.dataset.tab;
+          ["today", "stats", "sync"].forEach((id) => {
+            document
+              .getElementById(`tab-${id}`)
+              .classList.toggle("hidden", id !== target);
+          });
+        };
+      });
+
+      // 一括投入
+      document.getElementById("btn-import-blocks").onclick = () => {
+        const lines = document
+          .getElementById("bulk-input")
+          .value.trim()
+          .split("\n");
+        let count = 0;
+        for (const line of lines) {
+          const parts = line.split(",").map((s) => s.trim());
+          if (parts.length < 3) continue;
+          const [start, end, status, bleedRaw] = parts;
+          const bleed = bleedRaw === "true" || bleedRaw === "1";
+          const span = diffDaysISO(start, end);
+          if (span < 0 || span > 1000) continue;
+          for (let i = 0; i <= span; i++) {
+            const d = addDaysISO(start, i);
+            const prevBleed = !!(state.logs[d] && state.logs[d].bleed);
+            state.logs[d] = { status, bleed: bleed || prevBleed };
+            count++;
+          }
+        }
+        saveState();
+        document.getElementById("import-msg").textContent =
+          `${count}日分のデータを反映しました。`;
+      };
+
+      document.getElementById("btn-export-json").onclick = () => {
+        navigator.clipboard?.writeText(JSON.stringify(state, null, 2));
+        document.getElementById("import-msg").textContent =
+          "JSONをクリップボードにコピーしました。";
+      };
+
+      document.getElementById("btn-import-json").onclick = () => {
+        try {
+          const parsed = JSON.parse(
+            document.getElementById("bulk-input").value,
+          );
+          state = { ...state, ...parsed };
+          saveState();
+          document.getElementById("import-msg").textContent =
+            "JSONから復元しました。";
+        } catch {
+          document.getElementById("import-msg").textContent =
+            "JSONの形式が正しくありません。";
+        }
+      };
+
+      // GAS同期
+      document.getElementById("btn-save-gas").onclick = () => {
+        state.gasUrl = document.getElementById("gas-url-input").value.trim();
+        saveState();
+        document.getElementById("sync-msg").textContent =
+          "GAS URLを保存しました。";
+      };
+
+      document.getElementById("btn-sync-now").onclick = async () => {
+        const msgEl = document.getElementById("sync-msg");
+        if (!state.gasUrl) {
+          msgEl.textContent = "先にGAS WebアプリURLを保存してください。";
+          return;
+        }
+        msgEl.textContent = "送信中...";
+        try {
+          await fetch(state.gasUrl, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              syncedAt: new Date().toISOString(),
+              data: state,
+            }),
+          });
+          msgEl.textContent =
+            "同期リクエストを送信しました（スプレッドシート側を確認してください）。";
+        } catch (e) {
+          msgEl.textContent = "送信に失敗しました: " + e.message;
+        }
+      };
+
+      renderAll();
+    </script>
+  </body>
+</html>
